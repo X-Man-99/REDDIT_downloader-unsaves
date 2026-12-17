@@ -490,6 +490,7 @@ function SidebarApp() {
                 addTitleToImages: form.getValues("addTitleToImages"),
                 addTitleToVideos: form.getValues("addTitleToVideos"),
                 postTitle: mediaItem.postTitle,
+                postId: mediaItem.mediaPostId,
               },
               "background",
             );

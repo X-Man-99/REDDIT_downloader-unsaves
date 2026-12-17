@@ -1,4 +1,4 @@
-import { onMessage } from "webext-bridge/background";
+import { onMessage, sendMessage } from "webext-bridge/background";
 import { DownloadRequestMessage } from "@/types/shim";
 
 export default defineBackground(() => {
@@ -53,7 +53,10 @@ async function handleDownloadRequest(data: DownloadRequestMessage) {
   logger.log("Processing download request22:", data);
 
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-
+  const isSavedPage =
+  /^https:\/\/(?:www\.)?reddit\.com\/user\/[^/]+\/saved(?:\/|[?#]|$)/.test(
+    tab.url || ""
+  );
   if (!tab?.id) {
     throw new Error("No active tab found");
   }
@@ -92,11 +95,33 @@ async function handleDownloadRequest(data: DownloadRequestMessage) {
       filenamePattern: await filenamePattern.getValue(),
     } as const satisfies Parameters<typeof downloadVideo>[0];
 
-    if (browser.offscreen) {
-      await offscreenDownloadVideo(downloadVideoOptions);
-      return;
+if (browser.offscreen) {
+  await offscreenDownloadVideo(downloadVideoOptions);
+} else {
+  await downloadVideo(downloadVideoOptions);
+}
+console.log("UNSAVE DEBUG:", {
+  isSavedPage,
+  postId: data.postId,
+  mediaType: data.mediaContentType,
+  currentUrl: tab.url
+});
+if (isSavedPage && data.postId) {
+  try {
+    const result = await sendMessage(
+      "UNSAVE_POST",
+      { postId: data.postId },
+      `content-script@${tab.id}`
+    );
+
+    if (!result.success) {
+      throw new Error(result.message || "Unsave failed");
     }
 
-    await downloadVideo(downloadVideoOptions);
+    logger.log("Unsave click sent:", data.postId);
+  } catch (error) {
+    logger.error("Failed to unsave Reddit post:", error);
+  }
+}
   }
 }

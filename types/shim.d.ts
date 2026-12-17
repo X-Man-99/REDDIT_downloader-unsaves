@@ -41,6 +41,7 @@ export interface DownloadRequestMessage {
   addTitleToImages: boolean;
   addTitleToVideos: boolean;
   postTitle?: string;
+  postId?: string;
 }
 
 export interface DownloadRequestResponse {

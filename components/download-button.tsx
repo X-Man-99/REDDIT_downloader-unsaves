@@ -72,9 +72,12 @@ const DownloadButton = ({
           useGalleryFolders,
           addTitleToImages,
           addTitleToVideos,
-          postTitle,
-        },
-        "background",
+  postTitle,
+postId: postElement
+  ? getPostIdentifier(postElement)
+  : undefined,
+},
+"background",
       );
 
       if (downloadResponse?.success) {

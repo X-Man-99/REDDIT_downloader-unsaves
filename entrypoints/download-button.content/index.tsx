@@ -30,7 +30,51 @@ import {
   findSearchRowByThingId,
   extractSearchResultMedia,
 } from "@/utils/search-scraping";
+// Find Reddit's "Remove from saved" option,
+// including inside open Shadow DOM elements.
+function findUnsaveButton(
+  postId: string
+): HTMLElement | null {
 
+  // Find the menu belonging to the downloaded post.
+  const menu = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      "shreddit-post-overflow-menu"
+    )
+  ).find(
+    (element) =>
+      element.getAttribute("post-id") === postId
+  );
+
+  if (!menu) {
+    console.error("UNSAVE: Post menu not found:", postId);
+    return null;
+  }
+
+  // The menu items are inside this component's Shadow DOM.
+  const shadowRoot = menu.shadowRoot;
+
+  if (!shadowRoot) {
+    console.error("UNSAVE: Shadow root unavailable");
+    return null;
+  }
+
+  const menuItems = shadowRoot.querySelectorAll<HTMLElement>(
+    '[role="menuitem"]'
+  );
+
+  for (const item of menuItems) {
+    if (
+      item.textContent
+        ?.trim()
+        .includes("Remove from saved")
+    ) {
+      return item;
+    }
+  }
+
+  return null;
+}
 const scrollToLoadMore = (scrollUp: boolean) => {
   if (scrollUp) {
     window.scrollTo({
@@ -542,6 +586,119 @@ export default defineContentScript({
 
       return { success: false };
     });
+
+onMessage("UNSAVE_POST", async ({ data }) => {
+  const { postId } = data;
+
+  // Find the exact menu component using Reddit's post ID.
+  const menus = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      "shreddit-post-overflow-menu"
+    )
+  );
+
+  const matches = menus.filter(
+    menu => menu.getAttribute("post-id") === postId
+  );
+
+  // Never guess which menu belongs to the downloaded post.
+  if (matches.length !== 1) {
+    return {
+      success: false,
+      message: `Expected one menu for ${postId}, found ${matches.length}`
+    };
+  }
+
+  const menu = matches[0];
+
+console.log("UNSAVE ID VERIFICATION:", {
+  downloadedPostId: postId,
+  menuPostId: menu.getAttribute("post-id"),
+  sourcePostId: menu.getAttribute("source-id"),
+  isSaved: menu.hasAttribute("is-post-saved"),
+  matchingMenus: matches.length
+});
+
+  if (!menu.hasAttribute("is-post-saved")) {
+    return {
+      success: false,
+      message: "Target post is not marked as saved"
+    };
+  }
+
+  const button = menu.querySelector<HTMLButtonElement>(
+    'button[aria-label="Open user actions"]'
+  );
+
+  if (!button) {
+    return {
+      success: false,
+      message: "Menu button not found"
+    };
+  }
+
+  button.click();
+
+  // Search ONLY this post's Shadow DOM.
+  let unsaveButton: HTMLElement | null = null;
+
+  for (let i = 0; i < 20; i++) {
+    unsaveButton =
+      menu.shadowRoot?.querySelector<HTMLElement>(
+        '[role="menuitem"]'
+      ) ?? null;
+
+    // Find the actual Remove from saved option.
+    const items = menu.shadowRoot?.querySelectorAll<HTMLElement>(
+      '[role="menuitem"]'
+    );
+
+    unsaveButton = Array.from(items ?? []).find(
+      item =>
+        item.textContent?.trim() === "Remove from saved"
+    ) ?? null;
+
+    if (unsaveButton) break;
+
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+
+  if (!unsaveButton) {
+    return {
+      success: false,
+      message: "Correct post's unsave option not found"
+    };
+  }
+
+  // Verify the item belongs to the exact requested menu.
+  const host = unsaveButton.getRootNode();
+
+  if (
+    !(host instanceof ShadowRoot) ||
+    host.host !== menu
+  ) {
+    return {
+      success: false,
+      message: "Menu ownership verification failed"
+    };
+  }
+
+console.log("UNSAVE VERIFIED:", {
+  requestedPostId: postId,
+  menuPostId: menu.getAttribute("post-id"),
+  shadowRootMatches: host instanceof ShadowRoot &&
+                     host.host === menu,
+  menuItemText: unsaveButton.textContent?.trim()
+});
+
+  // Keep disabled for the first verification test.
+ unsaveButton.click();
+
+  return {
+    success: false,
+    message: "Target verified; automatic click disabled for testing"
+  };
+});
 
     onMessage("MARK_POST_VISITED", async ({ data }) => {
       const { mediaPostId } = data;

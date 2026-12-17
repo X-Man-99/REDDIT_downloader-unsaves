@@ -4,6 +4,7 @@ import {
   isBackgroundMessage,
 } from "@/types";
 import { OFFSCREEN_DOCUMENT_PATH } from "@/utils/constants";
+import { waitForDownload } from "./media-download";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -97,17 +98,27 @@ export async function handleOffscreenMessages(message: any) {
   try {
     switch (message.type) {
       case OFFSCREEN_KEYS.DOWNLOAD_VIDEO: {
-        const video = message.data as { url?: string; filename?: string; error?: string };
-        if (!video?.url) {
-          throw new Error(video?.error || "No video file produced");
-        }
-        await browser.downloads.download({
-          url: video.url,
-          filename: video.filename,
-          saveAs: false,
-        });
-        break;
-      }
+  const video = message.data as {
+    url?: string;
+    filename?: string;
+    error?: string;
+  };
+
+  if (!video?.url) {
+    throw new Error(video?.error || "No video file produced");
+  }
+
+  const downloadId = await browser.downloads.download({
+    url: video.url,
+    filename: video.filename,
+    saveAs: false,
+  });
+
+  await waitForDownload(downloadId);
+
+  break;
+}
+
       case OFFSCREEN_KEYS.DOWNLOAD_IMAGE: {
         const items = message.data as
           | { url: string; filename: string }[]

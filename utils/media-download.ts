@@ -3,6 +3,7 @@ import { logger } from "./logger";
 import { createBlobUrl } from "./blob-utils";
 import { DownloadImageOptions, DownloadVideoOptions } from "@/types";
 import { compact } from "es-toolkit";
+import { browser } from "wxt/browser";
 
 export const getRedGifsUrl = (mediaElement: Element): string | null => {
   let embed: Element | null = null;
@@ -213,7 +214,69 @@ export async function downloadGalleryImages(options: DownloadImageOptions) {
     return compact(results);
   }
 }
+export async function waitForDownload(
+  downloadId: number
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
 
+    const cleanup = () => {
+      browser.downloads.onChanged.removeListener(listener);
+    };
+
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+
+      if (error) {
+        reject(error);
+      } else {
+        resolve();
+      }
+    };
+
+    const listener = (
+      delta: Browser.downloads.DownloadDelta
+    ) => {
+      if (delta.id !== downloadId) return;
+
+      if (delta.state?.current === "complete") {
+        finish();
+      } else if (
+        delta.state?.current === "interrupted"
+      ) {
+        finish(new Error("Download interrupted"));
+      }
+    };
+
+    // Register listener BEFORE checking status.
+    browser.downloads.onChanged.addListener(listener);
+
+    // Check whether the download already finished.
+    browser.downloads.search({ id: downloadId })
+      .then((downloads) => {
+        if (settled) return;
+
+        const download = downloads[0];
+
+        if (!download) {
+          finish(new Error("Download not found"));
+        } else if (download.state === "complete") {
+          finish();
+        } else if (download.state === "interrupted") {
+          finish(new Error("Download interrupted"));
+        }
+      })
+      .catch((error) => {
+        finish(
+          error instanceof Error
+            ? error
+            : new Error(String(error))
+        );
+      });
+  });
+}
 export async function downloadVideo(options: DownloadVideoOptions) {
   const {
     url: initialUrl,
@@ -281,11 +344,12 @@ export async function downloadVideo(options: DownloadVideoOptions) {
             filename: outputPath,
           };
         }
-        await browser.downloads.download({
+        const downloadId = await browser.downloads.download({
           url: dataUrl,
           filename: outputPath,
           saveAs: false,
         });
+      await waitForDownload(downloadId);
       } catch (error) {
         logger.error(
           "Failed to add text to video, downloading original:",
@@ -297,11 +361,12 @@ export async function downloadVideo(options: DownloadVideoOptions) {
             filename: outputPath,
           };
         }
-        await browser.downloads.download({
-          url,
-          filename: outputPath,
-          saveAs: false,
-        });
+      const downloadId = await browser.downloads.download({
+        url,
+        filename: outputPath,
+        saveAs: false,
+      });
+      await waitForDownload(downloadId);
       }
     } else {
       if (offscreen) {
@@ -310,11 +375,12 @@ export async function downloadVideo(options: DownloadVideoOptions) {
           filename: outputPath,
         };
       }
-      await browser.downloads.download({
+      const downloadId = await browser.downloads.download({
         url,
         filename: outputPath,
         saveAs: false,
       });
+    await waitForDownload(downloadId);
     }
   } catch (err) {
     // Rethrow so the failure propagates: swallowing it made Firefox report a
