@@ -1,6 +1,6 @@
 <div align="center">
   <img alt="logo" src="https://i.imgur.com/DK822L5.png" height="128" />
-  <h1>RedditGrab</h1>
+  <h1>RedditGrab Unsaves as you go only for VIDEOS</h1>
   <p>
     <a href="https://addons.mozilla.org/en-US/firefox/addon/media-downloader-redditgrab" target="_blank">
       <img alt="mozilla" src="https://img.shields.io/badge/Firefox-FF7139?style=for-the-badge&logo=Firefox-Browser&logoColor=white" />
